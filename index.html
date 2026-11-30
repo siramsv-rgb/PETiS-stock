@@ -86,6 +86,24 @@ textarea{resize:none;height:54px;font-size:12px}
 .spinner{width:32px;height:32px;border:3px solid var(--bdr);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading-text{font-size:13px;color:var(--mut)}
+.btn-order{margin-top:7px;width:100%;padding:9px;background:transparent;border:1.5px solid var(--yel);border-radius:9px;color:var(--yel);font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer}
+.btn-order:active{background:rgba(247,201,72,.1)}
+.order-qty-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:7px}
+.order-badge{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(247,201,72,.15);color:var(--yel);margin-top:2px}
+.order-section-hdr{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px;padding:8px 10px;background:var(--sur);border-radius:9px;border:1px solid var(--bdr)}
+.order-section-title{font-size:12px;font-weight:700;color:var(--yel)}
+.order-section-count{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.order-row{background:var(--sur);border:1px solid var(--bdr);border-radius:10px;padding:11px 13px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
+.order-row-info{flex:1;min-width:0}
+.order-row-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-row-meta{font-size:10px;color:var(--mut);font-family:var(--mono);margin-top:2px}
+.order-row-note{font-size:11px;color:var(--mut);margin-top:3px}
+.order-qty-box{text-align:right;flex-shrink:0}
+.order-qty-num{font-family:var(--mono);font-size:18px;font-weight:600;color:var(--yel)}
+.order-qty-unit{font-size:10px;color:var(--mut)}
+.btn-clear-order{font-size:11px;padding:4px 11px;background:transparent;border:1px solid var(--red);color:var(--red);border-radius:7px;cursor:pointer;font-family:var(--font)}
+.btn-clear-all{margin-top:14px;width:100%;padding:9px;background:transparent;border:1.5px solid var(--red);border-radius:9px;color:var(--red);font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer}
+.order-empty{text-align:center;padding:40px 20px;color:var(--mut);font-size:14px}
 </style>
 </head>
 <body>
@@ -106,10 +124,12 @@ textarea{resize:none;height:54px;font-size:12px}
 </div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import{getDatabase,ref,onValue,update}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import{getDatabase,ref,onValue,update,remove}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 const app=initializeApp({apiKey:"AIzaSyALZsyNgNy9T7ylHt6QYDfi504rGwIzW_E",authDomain:"petis-stock.firebaseapp.com",databaseURL:"https://petis-stock-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"petis-stock",storageBucket:"petis-stock.firebasestorage.app",messagingSenderId:"207593392298",appId:"1:207593392298:web:56aa64ac90db71977468d3"});
 const db=getDatabase(app);
 const stockRef=ref(db,"stock");
+const ordersRef=ref(db,"orders");
+let ordersState={};
 const DRUGS=[
 {id:"T-0045",name:"Svoz (Moxifloxacin)",sub:"\u0e22\u0e32\u0e2b\u0e22\u0e2d\u0e14\u0e15\u0e32",company:"Siam",unit:"bottle",qty:10,owner:"EARN",status:"ok",sheet:"Medicine",expiry:""},
 {id:"",name:"Momesone (mometasone)",sub:"\u0e22\u0e32\u0e01\u0e34\u0e19",company:"Siam",unit:"bottle",qty:0,owner:"EARN",status:"out",sheet:"Medicine",expiry:""},
@@ -739,7 +759,7 @@ const DRUGS=[
 {id:"idexx-030",name:"aPTT/PT",sub:"GlinX",company:"GlinX",unit:"",qty:1,owner:"\u0e2b\u0e21\u0e27\u0e22",status:"low",sheet:"Lab IDEXX",expiry:""}
 ];
 const CHECKERS=["EARN","TOEY","OIL","ICE","OAT","Game","Nook","หมวย","หญิง","บุ้ง","ครีม","เกรฟ","AP.","Mark","อาจารย์ศิราม"];
-const SHEETS=["ทั้งหมด","⚠️ แจ้งเตือน","🕐 เกิน 14 วัน","⏰ เกิน 30 วัน","Medicine","Diet","Injectable","Medical Supplies","Surgical","Lab","Lab IDEXX"];
+const SHEETS=["ทั้งหมด","⚠️ แจ้งเตือน","🕐 เกิน 14 วัน","⏰ เกิน 30 วัน","Medicine","Diet","Injectable","Medical Supplies","Surgical","Lab","Lab IDEXX","🛒 สั่งซื้อ"];
 // sub-categories per sheet
 const SUBS={
   Medicine:[...new Set(DRUGS.filter(d=>d.sheet==="Medicine").map(d=>d.sub))],
@@ -761,6 +781,7 @@ onValue(stockRef,snap=>{
   setBanner("error","❌ เชื่อมต่อไม่ได้");
   document.getElementById("loadingOverlay").classList.add("hidden");
 });
+onValue(ordersRef,snap=>{ordersState=snap.val()||{};if(activeSheet==="🛒 สั่งซื้อ")render();});
 
 function setBanner(cls,text){const b=document.getElementById("syncBanner");b.className="sync-banner "+cls;document.getElementById("syncText").textContent=text;}
 function getSt(d){return fbState[d.id]?.status||d.status;}
@@ -833,6 +854,7 @@ function render(){
       html+=list.map(cardHTML).join("");
     }
   }
+  if(activeSheet==="🛒 สั่งซื้อ"){renderOrders();return;}
   document.getElementById("mainContent").innerHTML=checkerBar+html;
   updateSummary();
 }
@@ -842,7 +864,7 @@ function cardHTML(d){
   const days=daysSinceCheck(d.id);
   const daysLabel=days<0?"":days<1?" (วันนี้)":days<2?" (เมื่อวาน)":`(${Math.floor(days)} วันที่แล้ว)`;
   const checkColor=days<0?"color:var(--mut)":days>14?"color:#f7554f":days>7?"color:#f7c948":"color:#5ba0f7";
-  const savedInfo=s.savedAt?`<div class="last-check checked" style="${checkColor}">🕐 ${s.savedAt}${s.checker?" · "+s.checker:""}${daysLabel}</div>`:`<div class="last-check never">ยังไม่เคยเช็ค</div>`;
+  const orderBadge=ordersState[d.id]?.qty?`<span class="order-badge">📦 รอสั่ง ${ordersState[d.id].qty} ${d.unit}</span>`:"";  const savedInfo=s.savedAt?`<div class="last-check checked" style="${checkColor}">🕐 ${s.savedAt}${s.checker?" · "+s.checker:""}${daysLabel}${orderBadge}</div>`:`<div class="last-check never">ยังไม่เคยเช็ค${orderBadge}</div>`;
   const expStr=s.expiry||d.expiry||"";
   return`<div class="card${exp?" expanded":""}" id="card-${d.id}">
 <div class="card-hdr" onclick="toggleCard('${d.id}')">
@@ -862,10 +884,74 @@ function cardHTML(d){
     <div class="form-group"><label>ผู้เช็ค</label><select id="chk-${d.id}"><option value="">-- เลือก --</option>${CHECKERS.map(c=>`<option value="${c}"${s.checker===c?" selected":""}>${c}</option>`).join("")}</select></div>
     <div class="form-group full"><label>หมายเหตุ</label><textarea id="note-${d.id}" placeholder="หมายเหตุ...">${s.note||""}</textarea></div>
   </div>
-  <button class="btn-save" id="btn-${d.id}" onclick="saveDrug('${d.id}')">💾 บันทึก (sync ทุกคน)</button>
+  <div class="order-qty-row">
+    <div class="form-group"><label>📦 จำนวนสั่งซื้อ (${d.unit||"-"})</label><input type="number" id="oqty-${d.id}" value="${ordersState[d.id]?.qty||""}" min="1" placeholder="ระบุจำนวน"></div>
+    <div class="form-group"><label>หมายเหตุถึงจัดซื้อ</label><input type="text" id="onote-${d.id}" value="${ordersState[d.id]?.note||""}" placeholder="เช่น ด่วน, ต้องการภายใน 3 วัน"></div>
+  </div>
+  <button class="btn-order" onclick="saveOrder('${d.id}','${d.name.replace(/'/g,"\'")}','${d.company||""}','${d.unit||""}')">📦 บันทึกรายการสั่งซื้อ</button>
+  <button class="btn-save" id="btn-${d.id}" onclick="saveDrug('${d.id}')">💾 บันทึกสต็อก (sync ทุกคน)</button>
 </div>
 </div>`;
 }
+
+function renderOrders(){
+  const orders=Object.entries(ordersState).filter(([,v])=>v&&v.qty>0);
+  if(!orders.length){document.getElementById("mainContent").innerHTML=`<div class="order-empty">📭 ยังไม่มีรายการสั่งซื้อ<br><small style="font-size:12px;margin-top:8px;display:block">กดที่ card ของสินค้าแล้วกรอก "จำนวนสั่งซื้อ"</small></div>`;return;}
+  // group by company
+  const byCompany={};
+  orders.forEach(([id,v])=>{
+    const drug=DRUGS.find(d=>d.id===id);
+    const company=v.company||drug?.company||"-";
+    if(!byCompany[company])byCompany[company]=[];
+    byCompany[company].push({id,drug,order:v});
+  });
+  const sorted=Object.entries(byCompany).sort((a,b)=>a[0].localeCompare(b[0],"th"));
+  let html=`<div style="margin-bottom:10px;font-size:12px;color:var(--mut)">📋 รายการสั่งซื้อทั้งหมด · ${orders.length} รายการ</div>`;
+  for(const[company,list]of sorted){
+    html+=`<div class="order-section-hdr"><div class="order-section-title">🏢 ${company}</div><div class="order-section-count">${list.length} รายการ</div></div>`;
+    list.forEach(({id,drug,order})=>{
+      html+=`<div class="order-row">
+        <div class="order-row-info">
+          <div class="order-row-name">${drug?.name||id}</div>
+          <div class="order-row-meta">${id} · ${drug?.sub||""}</div>
+          ${order.note?`<div class="order-row-note">💬 ${order.note}</div>`:""}
+          <div class="order-row-meta" style="margin-top:4px">👤 ${order.checker||"-"} · 🕐 ${order.requestedAt||"-"}</div>
+        </div>
+        <div class="order-qty-box">
+          <div class="order-qty-num">${order.qty}</div>
+          <div class="order-qty-unit">${drug?.unit||""}</div>
+        </div>
+        <button class="btn-clear-order" onclick="clearOrder('${id}')">✕</button>
+      </div>`;
+    });
+  }
+  html+=`<button class="btn-clear-all" onclick="clearAllOrders()">🗑️ ล้างรายการสั่งซื้อทั้งหมด</button>`;
+  document.getElementById("mainContent").innerHTML=html;
+}
+
+window.saveOrder=async(id,name,company,unit)=>{
+  const qty=parseInt(document.getElementById(`oqty-${id}`)?.value)||0;
+  const note=document.getElementById(`onote-${id}`)?.value||"";
+  const gc=localStorage.getItem("petis_checker")||document.getElementById("gc")?.value||"";
+  const now=new Date();
+  const ts=now.toLocaleDateString("th-TH",{day:"2-digit",month:"2-digit",year:"2-digit"})+" "+now.toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
+  if(!qty){alert("กรุณาระบุจำนวนที่ต้องการสั่งซื้อ");return;}
+  try{
+    await update(ref(db,`orders/${id}`),{qty,note,company,unit,checker:gc,requestedAt:ts,itemName:name});
+    const btn=document.querySelector(`button[onclick*="saveOrder('${id}'"]`);
+    if(btn){btn.textContent="✅ บันทึกแล้ว";setTimeout(()=>{btn.textContent="📦 บันทึกรายการสั่งซื้อ";},1500);}
+  }catch(e){alert("บันทึกไม่สำเร็จ กรุณาลองใหม่");}
+};
+
+window.clearOrder=async id=>{
+  if(!confirm("ลบรายการสั่งซื้อนี้?"))return;
+  await remove(ref(db,`orders/${id}`));
+};
+
+window.clearAllOrders=async()=>{
+  if(!confirm("ล้างรายการสั่งซื้อทั้งหมด?"))return;
+  await remove(ordersRef);
+};
 
 window.toggleCard=id=>{
   expandedId=expandedId===id?null:id;render();
