@@ -832,6 +832,7 @@ function render(){
     subBar.className="subtabs show";
     subBar.innerHTML=subs.map(s=>`<div class="subtab${activeSub===s?" active":""}" onclick="setSub('${s.replace(/'/g,"\\'")}')">${s}</div>`).join("");
   }else{subBar.className="subtabs";}
+  if(activeSheet==="🛒 สั่งซื้อ"){renderOrders();return;}
   const drugs=filtered();
   const gc=localStorage.getItem("petis_checker")||"";
   const checkerBar=`<div class="checker-bar"><span class="checker-label">ผู้เช็ค:</span><select id="gc" onchange="localStorage.setItem('petis_checker',this.value)"><option value="">-- เลือกชื่อ --</option>${CHECKERS.map(c=>`<option value="${c}"${gc===c?" selected":""}>${c}</option>`).join("")}</select></div>`;
@@ -854,7 +855,6 @@ function render(){
       html+=list.map(cardHTML).join("");
     }
   }
-  if(activeSheet==="🛒 สั่งซื้อ"){renderOrders();return;}
   document.getElementById("mainContent").innerHTML=checkerBar+html;
   updateSummary();
 }
@@ -977,7 +977,8 @@ window.saveDrug=async id=>{
       note:document.getElementById(`note-${id}`)?.value||"",
       savedAt:ts,
     });
-    expandedId=null;
+    btn.textContent="✅ บันทึกแล้ว!";btn.classList.remove("saving");
+    setTimeout(()=>{expandedId=null;render();},800);
   }catch(e){btn.textContent="❌ บันทึกไม่ได้";btn.classList.remove("saving");}
 };
 
